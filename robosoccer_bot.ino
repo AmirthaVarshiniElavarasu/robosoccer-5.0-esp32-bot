@@ -25,7 +25,6 @@
  * ================================================================
  */
 
-#include <Arduino.h>
 #include <WiFi.h>
 #include <WebServer.h>
 #include <WebSocketsServer.h>
@@ -50,15 +49,10 @@ const char* PASSWORD = "goal1234";
 #define R_IN3 21    //        Rear Right  direction
 #define R_IN4 19    //        Rear Right  direction
 
-// ─── LEDC PWM channels ───────────────────────────────────────────
-#define CH0 0       // ENA – left front
-#define CH1 1       // ENB – left rear
-#define CH2 2       // EN2 – right front
-#define CH3 3       // EN3 – right rear
 #define PWM_FREQ 1000
 #define PWM_RES  8  // 8-bit → 0–255
 
-int currentSpeed = 200;   // default drive speed (adjust 0–255)
+int currentSpeed = 200;
 
 WebServer        server(80);
 WebSocketsServer ws(81);
@@ -151,55 +145,50 @@ connect();
 )rawliteral";
 
 // ─── Motor helpers ────────────────────────────────────────────────
-// Sets one motor channel: ch = LEDC channel, a/b = direction pins, dir = 1 (fwd) or -1 (rev)
-void side(int ch, int a, int b, int dir) {
-  ledcWrite(ch, currentSpeed);
+void side(int enPin, int a, int b, int dir) {
+  ledcWrite(enPin, currentSpeed);
   digitalWrite(a, dir > 0 ? HIGH : LOW);
   digitalWrite(b, dir < 0 ? HIGH : LOW);
 }
 
 void motorStop() {
-  ledcWrite(CH0, 0); ledcWrite(CH1, 0);
-  ledcWrite(CH2, 0); ledcWrite(CH3, 0);
+  ledcWrite(ENA, 0); ledcWrite(ENB, 0);
+  ledcWrite(EN2, 0); ledcWrite(EN3, 0);
 }
 
 // ─── Drive commands ───────────────────────────────────────────────
 void driveForward() {
-  side(CH0, L_IN1, L_IN2,  1); side(CH1, L_IN3, L_IN4,  1);
-  side(CH2, R_IN1, R_IN2,  1); side(CH3, R_IN3, R_IN4,  1);
+  side(ENA, L_IN1, L_IN2,  1); side(ENB, L_IN3, L_IN4,  1);
+  side(EN2, R_IN1, R_IN2,  1); side(EN3, R_IN3, R_IN4,  1);
 }
 
 void driveBackward() {
-  side(CH0, L_IN1, L_IN2, -1); side(CH1, L_IN3, L_IN4, -1);
-  side(CH2, R_IN1, R_IN2, -1); side(CH3, R_IN3, R_IN4, -1);
+  side(ENA, L_IN1, L_IN2, -1); side(ENB, L_IN3, L_IN4, -1);
+  side(EN2, R_IN1, R_IN2, -1); side(EN3, R_IN3, R_IN4, -1);
 }
 
 void turnLeft() {
-  // Right wheels forward, left wheels reverse → pivots left (R > L)
-  side(CH0, L_IN1, L_IN2, -1); side(CH1, L_IN3, L_IN4, -1);
-  side(CH2, R_IN1, R_IN2,  1); side(CH3, R_IN3, R_IN4,  1);
+  side(ENA, L_IN1, L_IN2, -1); side(ENB, L_IN3, L_IN4, -1);
+  side(EN2, R_IN1, R_IN2,  1); side(EN3, R_IN3, R_IN4,  1);
 }
 
 void turnRight() {
-  // Left wheels forward, right wheels reverse → pivots right (L > R)
-  side(CH0, L_IN1, L_IN2,  1); side(CH1, L_IN3, L_IN4,  1);
-  side(CH2, R_IN1, R_IN2, -1); side(CH3, R_IN3, R_IN4, -1);
+  side(ENA, L_IN1, L_IN2,  1); side(ENB, L_IN3, L_IN4,  1);
+  side(EN2, R_IN1, R_IN2, -1); side(EN3, R_IN3, R_IN4, -1);
 }
 
 void curveFL() {
-  // Forward but left side at half speed → gentle left curve
-  ledcWrite(CH0, currentSpeed / 2); digitalWrite(L_IN1, HIGH); digitalWrite(L_IN2, LOW);
-  ledcWrite(CH1, currentSpeed / 2); digitalWrite(L_IN3, HIGH); digitalWrite(L_IN4, LOW);
-  side(CH2, R_IN1, R_IN2, 1);
-  side(CH3, R_IN3, R_IN4, 1);
+  ledcWrite(ENA, currentSpeed / 2); digitalWrite(L_IN1, HIGH); digitalWrite(L_IN2, LOW);
+  ledcWrite(ENB, currentSpeed / 2); digitalWrite(L_IN3, HIGH); digitalWrite(L_IN4, LOW);
+  side(EN2, R_IN1, R_IN2, 1);
+  side(EN3, R_IN3, R_IN4, 1);
 }
 
 void curveFR() {
-  // Forward but right side at half speed → gentle right curve
-  side(CH0, L_IN1, L_IN2, 1);
-  side(CH1, L_IN3, L_IN4, 1);
-  ledcWrite(CH2, currentSpeed / 2); digitalWrite(R_IN1, HIGH); digitalWrite(R_IN2, LOW);
-  ledcWrite(CH3, currentSpeed / 2); digitalWrite(R_IN3, HIGH); digitalWrite(R_IN4, LOW);
+  side(ENA, L_IN1, L_IN2, 1);
+  side(ENB, L_IN3, L_IN4, 1);
+  ledcWrite(EN2, currentSpeed / 2); digitalWrite(R_IN1, HIGH); digitalWrite(R_IN2, LOW);
+  ledcWrite(EN3, currentSpeed / 2); digitalWrite(R_IN3, HIGH); digitalWrite(R_IN4, LOW);
 }
 
 // ─── WebSocket event handler ──────────────────────────────────────
@@ -218,7 +207,7 @@ void onWsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
     else if (msg == "ping")        ws.sendTXT(num, "pong");
 
   } else if (type == WStype_DISCONNECTED) {
-    motorStop();   // safety: always stop if phone disconnects
+    motorStop();
   }
 }
 
@@ -230,26 +219,26 @@ void setup() {
   int dpins[] = {L_IN1, L_IN2, L_IN3, L_IN4, R_IN1, R_IN2, R_IN3, R_IN4};
   for (int p : dpins) pinMode(p, OUTPUT);
 
-  // Attach LEDC PWM channels to EN pins
-  ledcSetup(CH0, PWM_FREQ, PWM_RES); ledcAttachPin(ENA, CH0);
-  ledcSetup(CH1, PWM_FREQ, PWM_RES); ledcAttachPin(ENB, CH1);
-  ledcSetup(CH2, PWM_FREQ, PWM_RES); ledcAttachPin(EN2, CH2);
-  ledcSetup(CH3, PWM_FREQ, PWM_RES); ledcAttachPin(EN3, CH3);
+  // Attach LEDC PWM to EN pins (core v3.x API)
+  ledcAttach(ENA, PWM_FREQ, PWM_RES);
+  ledcAttach(ENB, PWM_FREQ, PWM_RES);
+  ledcAttach(EN2, PWM_FREQ, PWM_RES);
+  ledcAttach(EN3, PWM_FREQ, PWM_RES);
   motorStop();
 
   // Start Wi-Fi Access Point
   WiFi.softAP(SSID, PASSWORD);
   Serial.print("[WiFi] AP started — IP: ");
-  Serial.println(WiFi.softAPIP());   // always 192.168.4.1
+  Serial.println(WiFi.softAPIP());
 
-  // HTTP server — serves controller page at root
+  // HTTP server
   server.on("/", []() {
     server.send_P(200, "text/html", CONTROLLER_HTML);
   });
   server.begin();
   Serial.println("[HTTP] Server started on port 80");
 
-  // WebSocket server on port 81
+  // WebSocket server
   ws.begin();
   ws.onEvent(onWsEvent);
   Serial.println("[WS]   WebSocket started on port 81");
